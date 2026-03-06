@@ -25,16 +25,6 @@ SwiftChat/
 	server/     # Express + Socket.IO server
 ```
 
-## Credential Safety
-
-Credentials are now loaded from environment variables instead of `server/service.json`.
-
-- Do not commit Firebase service account keys.
-- Keep credentials in a local file outside tracked folders (for example `secrets/firebase-service-account.json`).
-- `.gitignore` already excludes common secret paths and patterns.
-
-If `server/service.json` was ever a real key, rotate/revoke it in Google Cloud IAM.
-
 ## Prerequisites
 
 - Node.js 18+ (Node 20+ recommended)
