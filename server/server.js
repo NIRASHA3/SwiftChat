@@ -1,28 +1,67 @@
 const express = require('express');
-const http = require('http');
+const http = require('node:http');
 const { Server } = require('socket.io');
 const admin = require('firebase-admin');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const crypto = require('crypto'); // Import crypto for random string generation
-const path = require('path');
+const crypto = require('node:crypto'); // Import crypto for random string generation
+const path = require('node:path');
+const fs = require('node:fs');
+
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 // --- CONFIGURATION ---
 const PORT = process.env.PORT || 3001;
 const MESSAGE_EXPIRATION_HOURS = 24;
+const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const FIREBASE_DATABASE_URL = process.env.FIREBASE_DATABASE_URL;
+
+function loadServiceAccount() {
+  const jsonValue = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const filePath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
+
+  if (jsonValue) {
+    try {
+      return JSON.parse(jsonValue);
+    } catch {
+      throw new Error('Invalid FIREBASE_SERVICE_ACCOUNT_JSON. Ensure it is valid JSON.');
+    }
+  }
+
+  if (filePath) {
+    const resolvedPath = path.resolve(filePath);
+    if (!fs.existsSync(resolvedPath)) {
+      throw new Error(`FIREBASE_SERVICE_ACCOUNT_PATH does not exist: ${resolvedPath}`);
+    }
+    try {
+      const fileContents = fs.readFileSync(resolvedPath, 'utf8');
+      return JSON.parse(fileContents);
+    } catch {
+      throw new Error(`Unable to parse Firebase credentials file at ${resolvedPath}`);
+    }
+  }
+
+  throw new Error(
+    'Firebase credentials not configured. Set FIREBASE_SERVICE_ACCOUNT_PATH or FIREBASE_SERVICE_ACCOUNT_JSON.'
+  );
+}
 
 // --- FIREBASE SETUP ---
-const serviceAccount = require('./service.json');
+const serviceAccount = loadServiceAccount();
+if (!FIREBASE_DATABASE_URL) {
+  throw new Error('Missing FIREBASE_DATABASE_URL in environment variables.');
+}
+
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
-  databaseURL: `https://swiftmsg-5c175-default-rtdb.asia-southeast1.firebasedatabase.app/`
+  databaseURL: FIREBASE_DATABASE_URL
 });
 const db = admin.database();
 console.log('Firebase Admin initialized.');
 
 // --- EXPRESS APP SETUP ---
 const app = express();
-app.use(cors({ origin: 'http://localhost:5173', credentials: true })); // Ensure your frontend origin is correct
+app.use(cors({ origin: FRONTEND_ORIGIN, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 const server = http.createServer(app);
@@ -30,7 +69,7 @@ const server = http.createServer(app);
 // --- SOCKET.IO SETUP ---
 const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:5173', // Ensure this matches your frontend
+    origin: FRONTEND_ORIGIN,
     methods: ['GET', 'POST'],
     credentials: true
   }
